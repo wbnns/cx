@@ -93,7 +93,11 @@ export async function executeScheduledRun(
     }
   }
 
-  // Notifications
+  // Notifications. A successful run whose result ends with NO_POST sends nothing.
+  const lastLine = result.result.trimEnd().split('\n').pop()?.trim() ?? '';
+  if (!result.is_error && lastLine === 'NO_POST') {
+    return result;
+  }
   await dispatch(config, agent.frontmatter, {
     event: result.is_error ? 'failure' : 'completion',
     agent: agent.frontmatter,
