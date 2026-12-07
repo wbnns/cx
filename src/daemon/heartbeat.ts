@@ -111,7 +111,8 @@ async function handleScheduled(config: CxConfig, agent: AgentFile, agentState: D
   if (!schedule) return;
 
   const timezone = getScheduleTimezone(agent.frontmatter);
-  const lastCheck = agentState.last_check ? new Date(agentState.last_check) : new Date(0);
+  // A new agent has no last_check: start from now, so it waits for its first scheduled time.
+  const lastCheck = agentState.last_check ? new Date(agentState.last_check) : new Date();
   agentState.last_check = new Date().toISOString();
 
   if (!isDue(schedule, lastCheck, timezone)) {
