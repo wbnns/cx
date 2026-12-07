@@ -15,7 +15,7 @@
 7. [Notifications](#7-notifications)
 8. [MCP Tool Servers](#8-mcp-tool-servers)
 9. [Telegram Bot](#9-telegram-bot)
-10. [Issue Agent (Linear Agent)](#10-issue-agent-linear-agent)
+10. [Issue & PR Review Agents](#10-issue--pr-review-agents)
 11. [Troubleshooting](#11-troubleshooting)
 
 ---
@@ -1092,11 +1092,13 @@ The bot runs as a separate long-lived process alongside the cx daemon.
 
 ---
 
-## 10. Issue Agent (Linear Agent)
+## 10. Issue & PR Review Agents
 
-The Issue Agent is a standalone service that turns issue tracker links into completed PRs. Send a Linear issue URL to the Telegram bot, and the service handles everything: worktree creation, implementation, PR creation, review feedback remediation, and CI fixes.
+The agent service is a standalone process that handles two types of triggers: **issue links** (turned into completed PRs) and **PR links** (monitored and remediated until clean). Send a URL to the Telegram bot, and the service handles everything: worktree creation, implementation or remediation, review feedback loops, and CI fixes.
 
 ### 10.1 How It Works
+
+**Issue Mode** — Send an issue URL (e.g., Linear, GitHub Issues) to the Telegram bot:
 
 ```
 User sends issue URL to Telegram bot
@@ -1105,31 +1107,62 @@ User sends issue URL to Telegram bot
 telegram-bot.js detects the URL pattern
         │ POST http://localhost:7483/trigger
         ▼
-linear-agent.mjs (systemd service)
+agent service (systemd)
         │
         ├─ Create git worktree from main
         ├─ Fetch issue details via tracker API
-        ├─ Symlink pre-installed node_modules
+        ├─ Install dependencies
         ├─ Spawn Claude (opus, 45 min timeout)
         │   └─ Read issue, implement changes, push, open PR
         ├─ Notify via Telegram: "PR opened: <url>"
         │
         ├─ Feedback loop (every 10 min):
         │   ├─ Fetch review + issue comments via GitHub API
-        │   ├─ Filter out bot comments (vercel, github-actions)
-        │   ├─ If new actionable comments:
-        │   │   ├─ Spawn Claude to remediate (15 min timeout)
-        │   │   └─ If greptile commented → post "@greptileai review"
-        │   └─ If no new comments → exit loop
+        │   ├─ Filter out bot comments (CI bots, deploy bots)
+        │   ├─ Track automated review tools (detect edits to existing comments)
+        │   ├─ If new actionable comments or reviewer confidence too low:
+        │   │   └─ Spawn Claude to remediate (15 min timeout)
+        │   └─ If no new comments and confidence met → check CI
         │
-        ├─ CI check (10 min after feedback settles):
+        ├─ CI check (after feedback settles):
         │   ├─ Fetch PR check status via gh
-        │   ├─ If failures related to PR → Claude fixes, push
-        │   │   └─ Post "@greptileai review" → re-enter feedback loop
+        │   ├─ If failures → Claude fixes, push → re-enter feedback loop
         │   └─ If CI green or failures unrelated → done
         │
         └─ Notify: "complete — all feedback addressed"
 ```
+
+**PR Review Mode** — Send a GitHub PR URL to the Telegram bot:
+
+```
+User sends PR URL to Telegram bot
+        │
+        ▼
+telegram-bot.js detects the PR URL
+        │ POST http://localhost:7483/trigger-pr
+        ▼
+agent service (systemd)
+        │
+        ├─ Fetch PR branch name via gh
+        ├─ Create git worktree on PR branch (reuses existing)
+        ├─ Install dependencies
+        │
+        ├─ Feedback loop (every 10 min):
+        │   ├─ Fetch review + issue comments via GitHub API
+        │   ├─ Filter out bot comments
+        │   ├─ Track automated review tools (detect edits to existing comments)
+        │   ├─ If new actionable comments or reviewer confidence too low:
+        │   │   └─ Spawn Claude to remediate
+        │   └─ If no new comments and confidence met → check CI
+        │
+        ├─ CI check:
+        │   ├─ If failures → Claude fixes, push → re-enter feedback loop
+        │   └─ If CI green → done
+        │
+        └─ Notify: "complete — all feedback addressed"
+```
+
+Both modes use the same feedback loop: the service continuously monitors for new review comments and checks CI status, only completing when all reviewer feedback has been addressed and CI is green.
 
 ### 10.2 Setup
 
@@ -1144,9 +1177,9 @@ The service requires:
 
 | File | Purpose |
 |------|---------|
-| `cx/services/linear-agent.mjs` | The service itself |
+| `cx/services/linear-agent.mjs` | The agent service (handles both issue and PR triggers) |
 | `/etc/systemd/system/cx-linear-agent.service` | systemd unit |
-| `cx/tools/telegram-bot.js` | Modified to detect issue URLs |
+| `cx/tools/telegram-bot.js` | Modified to detect issue and PR URLs |
 
 **Start the service:**
 
@@ -1166,51 +1199,49 @@ Key constants at the top of `linear-agent.mjs`:
 |----------|---------|-------------|
 | `ZORA_REPO` | `/home/deploy/zora` | Path to the main git repository |
 | `WORKTREE_ROOT` | `/home/deploy/zora-worktrees` | Where worktrees are created |
-| `PORT` | `7483` | HTTP port for trigger endpoint |
-| `INITIAL_TIMEOUT_MS` | 45 min | Max time for initial Claude session |
+| `PORT` | `7483` | HTTP port for trigger endpoints |
+| `GITHUB_REPO` | `owner/repo` | GitHub owner/repo for API calls |
+| `INITIAL_TIMEOUT_MS` | 45 min | Max time for initial Claude session (issue mode) |
 | `REMEDIATION_TIMEOUT_MS` | 15 min | Max time for remediation sessions |
-| `FEEDBACK_INTERVAL_MS` | 10 min | How often to check for new comments |
-| `CI_SETTLE_DELAY_MS` | 10 min | Wait time before checking CI |
+| `FEEDBACK_INTERVAL_MS` | 10 min | How often to check for new review comments |
 | `WORKTREE_MAX_AGE_MS` | 7 days | Auto-cleanup threshold for old worktrees |
-| `LINEAR_API_KEY` | — | API key for fetching issue details |
+| `LINEAR_API_KEY` | — | API key for fetching issue details (issue mode) |
 
 ### 10.4 Usage
 
-Send a Linear issue link to the Telegram bot:
+**Trigger an issue agent** — send an issue link to the Telegram bot:
 
 ```
 https://linear.app/myorg/issue/PROJ-123
 ```
 
-The bot responds with a confirmation and the service takes over. You'll receive Telegram notifications at each milestone.
+**Trigger a PR review agent** — send a GitHub PR link:
 
-Multiple issues can be processed concurrently — each gets its own worktree and Claude session. Duplicate triggers for the same issue are detected and rejected.
+```
+https://github.com/myorg/myrepo/pull/456
+```
 
-### 10.5 Adapting for Other Issue Trackers
+The bot responds with a confirmation and the service takes over. You'll receive Telegram notifications at each milestone: job started, PR opened (issue mode), remediating feedback, and completion.
 
-The service is designed around Linear but the pattern is generic. To use a different tracker:
+Multiple jobs can be processed concurrently — each gets its own worktree and Claude session. Duplicate triggers for the same issue or PR are detected and rejected.
 
-1. **URL detection** — Update the regex in `telegram-bot.js` to match your tracker's URL format (e.g., `github.com/.*/issues/\d+` for GitHub Issues)
-2. **Issue fetching** — Replace the `fetchLinearIssue()` function with an API call to your tracker (GitHub REST API, Jira API, etc.)
+### 10.5 Adapting for Other Trackers and Repos
+
+The service is designed around Linear but the pattern is generic. To use a different issue tracker:
+
+1. **URL detection** — Update the regex in `telegram-bot.js` to match your tracker's URL format
+2. **Issue fetching** — Replace the issue-fetching function with an API call to your tracker (GitHub REST API, Jira API, etc.)
 3. **Issue ID format** — Adjust the `issueId` parsing and branch naming to match your tracker's conventions
 
-For example, to use GitHub Issues instead of Linear:
+For PR review mode, update the GitHub PR URL regex and repository references in the service to match your repo.
 
-```javascript
-// In telegram-bot.js — detect GitHub issue URLs
-const ghMatch = text.match(
-  /https:\/\/github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)/i
-);
+**HTTP endpoints:**
 
-// In linear-agent.mjs — fetch via GitHub API
-async function fetchGitHubIssue(repo, number) {
-  const result = execFileSync('gh', [
-    'api', `repos/${repo}/issues/${number}`,
-  ], { encoding: 'utf-8' });
-  const issue = JSON.parse(result);
-  return `## #${issue.number}: ${issue.title}\n\n${issue.body}`;
-}
-```
+| Endpoint | Method | Body | Description |
+|----------|--------|------|-------------|
+| `/trigger` | POST | `{ issueId, issueUrl }` | Trigger issue agent |
+| `/trigger-pr` | POST | `{ prNumber, prUrl }` | Trigger PR review agent |
+| `/health` | GET | — | Service health and active job count |
 
 ### 10.6 Resource Considerations
 

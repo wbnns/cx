@@ -1,5 +1,6 @@
-import { writeFile, unlink, appendFile } from 'node:fs/promises';
+import { writeFile, unlink, appendFile, readFile } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
+import { createConnection } from 'node:net';
 import { loadConfig, getPidFile, getSocketPath, getDaemonLogFile } from '../core/config.js';
 import { startIpcServer, stopIpcServer } from './ipc-server.js';
 import { startHeartbeat, stopHeartbeat, getState, updateAgentState } from './heartbeat.js';
@@ -8,6 +9,14 @@ import { stopAll } from './process-registry.js';
 import { createInitialState, loadDaemonState } from './state.js';
 import { compactMemory, shouldCompact } from '../memory/compactor.js';
 import { listAgents } from '../core/agent.js';
+
+function isSocketLive(socketPath: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const c = createConnection(socketPath);
+    c.once('connect', () => { c.end(); resolve(true); });
+    c.once('error', () => resolve(false));
+  });
+}
 
 async function main(): Promise<void> {
   const config = await loadConfig();
@@ -19,6 +28,22 @@ async function main(): Promise<void> {
     const line = `[${new Date().toISOString()}] ${msg}\n`;
     logStream.write(line);
   };
+
+  // Backstop against CLI race losing the pidfile lock: if another daemon is
+  // currently bound to the IPC socket, exit immediately so we don't run two.
+  if (await isSocketLive(getSocketPath())) {
+    log(`another daemon is alive on ${getSocketPath()}, exiting (PID: ${process.pid})`);
+    // The CLI wrote a `starting-<pid>` marker into the pidfile to reserve our
+    // slot; clean it up so future `cx daemon start` invocations aren't blocked.
+    try {
+      const raw = await readFile(getPidFile(), 'utf-8');
+      if (raw.trim().startsWith('starting-')) {
+        await unlink(getPidFile());
+      }
+    } catch {}
+    logStream.end();
+    process.exit(0);
+  }
 
   log(`cx daemon starting (PID: ${process.pid})`);
 
@@ -111,8 +136,15 @@ async function main(): Promise<void> {
     await stopAll();
     await stopIpcServer();
     logStream.end();
-    try { await unlink(getPidFile()); } catch {}
-    try { await unlink(getSocketPath()); } catch {}
+    // Only remove files we own. A separate (orphan) daemon's shutdown must
+    // not clobber the active daemon's pidfile/socket.
+    try {
+      const raw = await readFile(getPidFile(), 'utf-8');
+      if (parseInt(raw.trim(), 10) === process.pid) {
+        try { await unlink(getPidFile()); } catch {}
+        try { await unlink(getSocketPath()); } catch {}
+      }
+    } catch {}
     process.exit(0);
   };
 

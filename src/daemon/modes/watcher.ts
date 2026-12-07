@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { fork } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { Parser } from 'expr-eval';
 import { spawnClaude } from '../../execution/claude-process.js';
 import { buildContext } from '../../execution/context-builder.js';
 import { appendMemoryEntry } from '../../memory/hot.js';
@@ -75,16 +74,46 @@ export async function runWatcherCheck(
   });
 }
 
+function resolveVar(name: string, context: Record<string, unknown>): unknown {
+  let current: unknown = context;
+  for (const key of name.split('.')) {
+    if (current == null || typeof current !== 'object') return undefined;
+    if (!Object.prototype.hasOwnProperty.call(current, key)) return undefined;
+    current = (current as Record<string, unknown>)[key];
+  }
+  return current;
+}
+
+const COMPARISON_RE = /^([a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*)\s*(==|!=|>=|<=|>|<)\s*(.+)$/;
+
 export function evaluateTriggerCondition(
   condition: string,
   context: Record<string, unknown>,
 ): boolean {
   if (!condition) return true; // No condition = always trigger
   try {
-    const parser = new Parser();
-    const expr = parser.parse(condition);
-    const result = expr.evaluate(context as Record<string, number>);
-    return Boolean(result);
+    const trimmed = condition.trim();
+    const match = trimmed.match(COMPARISON_RE);
+    if (match) {
+      const left = resolveVar(match[1], context);
+      const rawRight = match[3].trim();
+      const right = Number(rawRight);
+      if (Number.isNaN(right)) return false;
+      switch (match[2]) {
+        case '>':  return Number(left) > right;
+        case '>=': return Number(left) >= right;
+        case '<':  return Number(left) < right;
+        case '<=': return Number(left) <= right;
+        case '==': return Number(left) === right;
+        case '!=': return Number(left) !== right;
+        default: return false;
+      }
+    }
+    // Single variable — truthy check
+    if (/^[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*$/.test(trimmed)) {
+      return Boolean(resolveVar(trimmed, context));
+    }
+    return false;
   } catch {
     return false;
   }

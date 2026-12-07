@@ -33,6 +33,17 @@ export function isDue(schedule: string, lastCheck: Date, timezone?: string): boo
   }
 }
 
+/**
+ * True when the agent's final output ends with an `ERROR: ...` line.
+ * Agents use this convention to report a failed run even though the
+ * Claude process itself exited cleanly.
+ */
+export function reportsError(output: string): boolean {
+  const lines = output.trimEnd().split('\n');
+  const last = lines[lines.length - 1]?.trim() ?? '';
+  return last.startsWith('ERROR:');
+}
+
 export async function executeScheduledRun(
   config: CxConfig,
   agent: AgentFile,
@@ -57,8 +68,12 @@ export async function executeScheduledRun(
     tools: getTools(agent.frontmatter),
     mcpConfigPath: agent.frontmatter.mcp_config,
     env,
-    timeoutMs: 600000, // 10 minute timeout
+    timeoutMs: 3600000, // 60 minute timeout
   });
+
+  if (!result.is_error && reportsError(result.result)) {
+    result.is_error = true;
+  }
 
   // Post-run tasks
   await writeRunLog(config.cx_path, agent.frontmatter, result);
@@ -83,7 +98,7 @@ export async function executeScheduledRun(
     event: result.is_error ? 'failure' : 'completion',
     agent: agent.frontmatter,
     message: result.is_error
-      ? `Run failed: ${result.result.slice(0, 200)}`
+      ? `Run failed: ${result.result.slice(-1500)}`
       : `Run completed in ${(result.duration_ms / 1000).toFixed(1)}s ($${result.total_cost_usd.toFixed(4)})\n\n${result.result.slice(0, 3000)}`,
   });
 

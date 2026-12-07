@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>cx: Claude Extender | Autonomous Agent Management for Claude Code</title>
+  <title>cx — Claude Extender | Autonomous Agent Management for Claude Code</title>
   <meta name="description" content="Open-source CLI for managing autonomous Claude Code agents. Define agents as markdown files with scheduled, watcher, and persistent modes. Memory, cost tracking, and MCP tools built in.">
   <link rel="canonical" href="https://cx.wbnns.com/">
 
@@ -60,7 +60,6 @@
       <ul class="nav-links">
         <li><a href="#features">Features</a></li>
         <li><a href="#how-it-works">How It Works</a></li>
-        <li><a href="#examples">Examples</a></li>
         <li><a href="#quickstart">Get Started</a></li>
         <li>
           <a href="https://github.com/wbnns/cx" target="_blank" rel="noopener" class="github-link">
@@ -388,64 +387,7 @@
     </div>
   </section>
 
-  <!-- ════════ 8. What You Could Build ════════ -->
-  <section class="examples-section" id="examples">
-    <div class="container">
-      <div class="section-header fade-in-up">
-        <p class="section-label">Use Cases</p>
-        <h2>What you could build</h2>
-        <p>Real-world agent patterns — each defined in a single markdown file.</p>
-      </div>
-
-      <div class="grid-3">
-        <div class="card example-card fade-in-up">
-          <div class="card-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-          </div>
-          <h3>GitHub Issue Triage</h3>
-          <p>Auto-label bugs, feature requests, and duplicates. Post helpful replies from codebase context.</p>
-          <div class="example-yaml">
-<span class="syn-key">mode:</span> <span class="syn-str">watcher</span>
-<span class="syn-key">poll_interval:</span> <span class="syn-num">300</span><span class="syn-str">s</span>
-<span class="syn-key">tools:</span> <span class="syn-str">github__list_issues,</span>
-       <span class="syn-str">github__add_label,</span>
-       <span class="syn-str">github__post_comment</span>
-          </div>
-        </div>
-        <div class="card example-card fade-in-up">
-          <div class="card-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 01-9 9"/></svg>
-          </div>
-          <h3>Auto PR Opener</h3>
-          <p>Monitor "auto-fix" issues, write code, open PRs with cost limits per run.</p>
-          <div class="example-yaml">
-<span class="syn-key">mode:</span> <span class="syn-str">watcher</span>
-<span class="syn-key">cooldown:</span> <span class="syn-num">3600</span><span class="syn-str">s</span>
-<span class="syn-key">max_cost:</span> <span class="syn-num">$1.00</span>
-<span class="syn-key">tools:</span> <span class="syn-str">github__get_issue,</span>
-       <span class="syn-str">github__create_branch,</span>
-       <span class="syn-str">github__open_pr</span>
-          </div>
-        </div>
-        <div class="card example-card fade-in-up">
-          <div class="card-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          </div>
-          <h3>Project Standup</h3>
-          <p>Daily standup from Linear/Jira. Flag stale issues, update statuses automatically.</p>
-          <div class="example-yaml">
-<span class="syn-key">mode:</span> <span class="syn-str">scheduled</span>
-<span class="syn-key">cron:</span> <span class="syn-str">"0 9 * * 1-5"</span>
-<span class="syn-key">timezone:</span> <span class="syn-str">America/New_York</span>
-<span class="syn-key">tools:</span> <span class="syn-str">linear__list_assigned,</span>
-       <span class="syn-str">linear__update_status</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ════════ 9. Comparison Table ════════ -->
+  <!-- ════════ 8. Comparison Table ════════ -->
   <section class="comparison-section" id="comparison">
     <div class="container">
       <div class="section-header fade-in-up">
@@ -497,7 +439,7 @@
     </div>
   </section>
 
-  <!-- ════════ 10. Quick Start ════════ -->
+  <!-- ════════ 9. Quick Start ════════ -->
   <section class="quickstart-section" id="quickstart">
     <div class="container">
       <div class="section-header fade-in-up">
@@ -572,7 +514,7 @@
     </div>
   </section>
 
-  <!-- ════════ 11. CLI Commands ════════ -->
+  <!-- ════════ 10. CLI Commands ════════ -->
   <section class="cli-section" id="cli">
     <div class="container">
       <div class="section-header fade-in-up">
@@ -613,7 +555,7 @@
     </div>
   </section>
 
-  <!-- ════════ 12. Footer ════════ -->
+  <!-- ════════ 11. Footer ════════ -->
   <footer class="footer">
     <div class="container">
       <div class="footer-brand">
