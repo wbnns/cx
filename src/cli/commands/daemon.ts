@@ -1,6 +1,6 @@
 import { Command } from 'commander';
 import { fork } from 'node:child_process';
-import { readFile, unlink } from 'node:fs/promises';
+import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { realpathSync, watch } from 'node:fs';
 import { join, dirname } from 'node:path';
 import chalk from 'chalk';
@@ -19,7 +19,20 @@ daemonCommand
       return;
     }
 
-    // Find the daemon entry point relative to this file
+    // Stale pidfile (process is dead): clear it so the wx-create below can succeed.
+    if (pid) {
+      try { await unlink(getPidFile()); } catch {}
+    }
+
+    // Atomically reserve the pidfile so a concurrent `cx daemon start` cannot also
+    // fork a daemon. The daemon overwrites this marker with its real PID on startup.
+    try {
+      await writeFile(getPidFile(), `starting-${process.pid}`, { flag: 'wx' });
+    } catch {
+      console.log(chalk.yellow('Daemon start already in progress.'));
+      return;
+    }
+
     const daemonPath = join(dirname(dirname(realpathSync(process.argv[1]))), 'daemon', 'index.js');
 
     const child = fork(daemonPath, [], {

@@ -766,42 +766,6 @@ section {
   line-height: 1.5;
 }
 
-/* ── Examples Section ────────────────────────────────────── */
-.examples-section .section-header {
-  text-align: center;
-  margin-bottom: 3rem;
-}
-
-.examples-section .section-header h2 {
-  margin-bottom: 0.75rem;
-}
-
-.examples-section .section-header p {
-  color: var(--text-secondary);
-  max-width: 540px;
-  margin: 0 auto;
-}
-
-.example-card h3 {
-  margin-bottom: 0.5rem;
-}
-
-.example-card > p {
-  color: var(--text-secondary);
-  font-size: 0.9375rem;
-  margin-bottom: 1rem;
-}
-
-.example-yaml {
-  background: var(--bg-code);
-  border-radius: 8px;
-  padding: 1rem 1.25rem;
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  line-height: 1.6;
-  overflow-x: auto;
-}
-
 /* ── Comparison Table ────────────────────────────────────── */
 .comparison-section .section-header {
   text-align: center;

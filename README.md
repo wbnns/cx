@@ -10,6 +10,7 @@ cx runs a background daemon that manages your agents:
 - **Watcher agents** run lightweight check scripts and trigger Claude only when conditions are met (new emails, page changes, price alerts)
 - **Persistent agents** maintain long-running sessions with heartbeats and checkpoints
 - **Issue agents** receive issue links (Linear, GitHub Issues, etc.) via Telegram, spin up Claude in a git worktree, open PRs, and autonomously remediate reviewer feedback until the PR is clean
+- **PR review agents** receive GitHub PR links via Telegram, check out the PR branch, and autonomously remediate reviewer feedback and CI failures until the PR is clean
 
 Every agent is a markdown file with YAML frontmatter. Instructions go in the body, configuration goes in the frontmatter. Run logs, memory, and costs are all stored as markdown — browsable as plain markdown with full backlinks and search.
 
@@ -127,18 +128,18 @@ execution:
     max_session_duration_hours: 24
 ```
 
-### Issue (Linear Agent)
+### Issue
 
 Triggered by sending an issue link (e.g., Linear, GitHub Issues) to the Telegram bot. A standalone service creates a git worktree, fetches the issue details, spawns Claude to implement the work, opens a PR, and then monitors for reviewer feedback — remediating comments and fixing CI failures in a loop until the PR is clean.
 
 ```
-User sends Linear URL to Telegram
+User sends issue URL to Telegram
         │
         ▼
 telegram-bot.js detects issue URL
-        │ POST to linear-agent service
+        │ POST to agent service
         ▼
-linear-agent.mjs
+agent service
         ├─ Create git worktree from main
         ├─ Fetch issue details via API
         ├─ Spawn Claude to implement the work
@@ -150,7 +151,29 @@ linear-agent.mjs
         └─ Notify completion via Telegram
 ```
 
-The service runs as a systemd unit (`cx-linear-agent.service`) and handles concurrent jobs. While this implementation uses Linear, the pattern works with any issue tracker — the issue-fetching function can be swapped for GitHub Issues, Jira, or any system with an API.
+### PR Review
+
+Triggered by sending a GitHub PR link to the Telegram bot. The service checks out the existing PR branch in a git worktree, then monitors for reviewer feedback and CI failures — remediating each round of comments and fixing broken checks until the PR is clean.
+
+```
+User sends PR URL to Telegram
+        │
+        ▼
+telegram-bot.js detects PR URL
+        │ POST to agent service
+        ▼
+agent service
+        ├─ Fetch PR branch name
+        ├─ Create git worktree on PR branch
+        ├─ Monitor for review comments (every 10 min)
+        │   ├─ If new comments → spawn Claude to remediate
+        │   └─ If no new comments → check CI
+        ├─ Check CI status
+        │   └─ Fix failures, push, re-enter feedback loop
+        └─ Notify completion via Telegram
+```
+
+Both modes run as a systemd unit and handle concurrent jobs. The issue-fetching function can be swapped for any tracker with an API (Linear, GitHub Issues, Jira, etc.).
 
 ## MCP Tools
 
