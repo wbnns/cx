@@ -38,6 +38,18 @@ export function isDue(schedule: string, lastCheck: Date, timezone?: string): boo
  * Agents use this convention to report a failed run even though the
  * Claude process itself exited cleanly.
  */
+/** Default run limit for a scheduled agent: 60 minutes. */
+export const DEFAULT_SCHEDULED_TIMEOUT_MS = 3_600_000;
+
+/**
+ * Run limit for one scheduled run: `resource_limits.max_duration_seconds` from the
+ * agent's frontmatter when set, else 60 minutes.
+ */
+export function scheduledTimeoutMs(frontmatter: { resource_limits?: { max_duration_seconds?: number } }): number {
+  const s = frontmatter.resource_limits?.max_duration_seconds;
+  return s && s > 0 ? Math.round(s * 1000) : DEFAULT_SCHEDULED_TIMEOUT_MS;
+}
+
 export function reportsError(output: string): boolean {
   const lines = output.trimEnd().split('\n');
   const last = lines[lines.length - 1]?.trim() ?? '';
@@ -68,7 +80,7 @@ export async function executeScheduledRun(
     tools: getTools(agent.frontmatter),
     mcpConfigPath: agent.frontmatter.mcp_config,
     env,
-    timeoutMs: 3600000, // 60 minute timeout
+    timeoutMs: scheduledTimeoutMs(agent.frontmatter),
   });
 
   if (!result.is_error && reportsError(result.result)) {
