@@ -749,7 +749,7 @@ All configuration lives in the agent's YAML frontmatter. Here is every field:
 | Field | Description |
 |-------|-------------|
 | `resource_limits.max_tokens` | Max tokens per run |
-| `resource_limits.max_duration_seconds` | Max wall-clock time per run |
+| `resource_limits.max_duration_seconds` | Max wall-clock time per run (default: 60 minutes for a scheduled run, 10 minutes for a watcher run) |
 | `resource_limits.max_cost_usd` | Max cost per run |
 | `resource_limits.max_tokens_per_hour` | Hourly token budget (persistent) |
 | `resource_limits.max_cost_per_day_usd` | Daily cost ceiling (persistent) |
