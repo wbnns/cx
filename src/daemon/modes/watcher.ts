@@ -10,10 +10,23 @@ import { dispatch } from '../../notifications/dispatcher.js';
 import { loadSecrets } from '../../secrets/loader.js';
 import { getWatchersDir } from '../../core/paths.js';
 import { getWatchScript, getTools } from '../../core/frontmatter-accessors.js';
+import { reportsError } from './scheduled.js';
 import type { AgentFile, DaemonAgentState, CxConfig } from '../../types/index.js';
 
 const MAX_CONSECUTIVE_FAILURES = 3;
 const SCRIPT_TIMEOUT_MS = 30000;
+
+/** Default run limit for a watcher-triggered run: 10 minutes. */
+export const DEFAULT_WATCHER_TIMEOUT_MS = 600_000;
+
+/**
+ * Run limit for one watcher-triggered run: `resource_limits.max_duration_seconds` from
+ * the agent's frontmatter when set, else 10 minutes.
+ */
+export function watcherTimeoutMs(frontmatter: { resource_limits?: { max_duration_seconds?: number } }): number {
+  const s = frontmatter.resource_limits?.max_duration_seconds;
+  return s && s > 0 ? Math.round(s * 1000) : DEFAULT_WATCHER_TIMEOUT_MS;
+}
 
 export interface WatcherResult {
   triggered: boolean;
@@ -146,8 +159,12 @@ export async function executeWatcherRun(
     tools: getTools(agent.frontmatter),
     mcpConfigPath: agent.frontmatter.mcp_config,
     env,
-    timeoutMs: 600000,
+    timeoutMs: watcherTimeoutMs(agent.frontmatter),
   });
+
+  if (!result.is_error && reportsError(result.result)) {
+    result.is_error = true;
+  }
 
   await writeRunLog(config.cx_path, agent.frontmatter, result);
 
